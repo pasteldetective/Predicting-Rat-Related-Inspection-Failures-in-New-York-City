@@ -1,0 +1,2053 @@
+---
+title: "Predicting Rat-Related Inspection Failures in New York City"
+author: "Jackie Yee"
+format:
+  html:
+    toc: true
+    number-sections: true
+  pdf:
+    toc: true
+    number-sections: true
+    geometry: margin=1in
+    fig-pos: H
+    colorlinks: true
+    urlcolor: blue
+editor: source
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+\clearpage
+
+# Abstract
+
+This study investigates whether NYC 311 rodent complaints and historical inspection activity can predict the following month's rat related inspection failure rates at the ZIP code-month level. Initial and compliance inspections and rodent-related service requests from January 2024 through December 2025 were cleaned and aggregated into a common monthly panel. The complete outcome panel contained 3,913 ZIP month observations; the historical-feature predictive sample contained 3,400 observations (1,437 training and 1,963 testing). Exploratory analysis, correlation, cluster-robust binomial regression, chronological validation and machine learning models were used. In a borough and calendar month adjusted regression, log complaint volume was positively associated with subsequent inspection failure odds (OR = 1.1154; 95% CI: 1.0083–1.2339; p = 0.0339). Historical inspection features improved predictive accuracy. Binomial regression MAE declined from 0.1738 to 0.1441 on the common test sample. Random Forest had the lowest test MAE (0.1432), compared with 0.1867 for a historical-average baseline. The findings demonstrate predictive relationships in observed inspection outcomes rather than causal effects or estimates of neighborhood wide rat prevalence.
+
+# Introduction
+
+Rodent infestations remain a public health and environmental safety concern in New York City, contributing to property damage, sanitation problems and potential health risks. Understanding rodent activity across neighborhoods and over time may support more effective monitoring and pest management.
+
+Using NYC Rodent Inspection and 311 Service Request datasets, this study examines whether community reported complaints and historical inspection outcomes can help predict rat related inspection failure rates in the following month.
+
+**Research questions**
+
+1. How do rat related inspection failure rates vary geographically and over time across New York City?
+2. Are previous rodent inspection failures and 311 complaints associated with future inspection failure rates?
+3. Can statistical and machine learning models improve predictions of next month inspection failure rates?
+
+# Literature Review
+
+## Urban Rat Activity and Spatial Variation
+
+Urban rat activity presents challenges for public health monitoring because rat populations and their distribution vary across urban environments. Combs et al. (2018) examined the spatial population genetics of brown rats in Manhattan, New York City and found evidence of localized genetic structure and geographic barriers affecting rat movement. Their findings suggest that urban environments can influence the spatial distribution of rat populations.
+
+Although this research focuses on rat population genetics rather than inspection outcomes, it provides ecological context for examining geographic differences in rodent activity. The present study extends this geographic perspective by analyzing rat related inspection failure rates across NYC ZIP codes.
+
+## Using 311 Complaints to Understand Urban Conditions
+
+NYC's 311 system provides a valuable source of resident generated information about neighborhood conditions. However, previous research indicates that complaint volume might not accurately represent the underlying prevalence of reported problems.
+
+Kontokosta et al. (2017) examined socioeconomic and geographic differences in residents' propensity to submit 311 complaints. Using NYC complaint, building and demographic data, the researchers developed a methodology for evaluating differences between expected building violations and observed reporting activity. Their research highlights the potential for neighborhood characteristics to influence complaint patterns.
+
+Similarly, Liu et al. (2024) investigated spatial disparities in resident reporting behavior using service request data from New York City and Chicago. Their findings identified substantial geographic differences in reporting delays, demonstrating that residents do not necessarily report similar problems at comparable rates.
+
+More recently, Boxer et al. (2025) developed statistical methods to estimate underreporting in NYC 311 heating and hot-water complaints. By distinguishing underlying problem probabilities from reporting probabilities, the researchers identified geographic and socioeconomic patterns associated with lower than expected reporting.
+
+Together, these studies show that 311 complaints are useful indicators of reported neighborhood conditions but may also reflect differences in reporting behavior. This distinction is important for the present study because rodent complaint counts are used as predictors rather than direct measurements of rat prevalence.
+
+## Research Gap and Study Contribution
+
+Existing research provides insights into the spatial distribution of urban rats and the limitations of resident-generated complaint data. The NYC Department of Health and Mental Hygiene (n.d.) also emphasizes that 311 complaints alone do not provide a complete picture of rat activity, highlighting the importance of inspection records. Yet, the studies reviewed do not directly examine whether historical rodent complaints and inspection outcomes can predict subsequent rat-related inspection failure rates at the ZIP code level.
+
+To address this predictive question, the present study combines NYC 311 rodent complaints with rodent inspection records from the Department of Health and Mental Hygiene. Data are aggregated by ZIP code and month, using complaint activity, historical inspection outcomes, geographic information and seasonal characteristics to predict the following month's inspection failure rate.
+
+The study contributes a comparison of statistical and machine learning approaches using chronological training and testing periods. Rather than estimating overall rat prevalence or establishing causal relationships, the analysis evaluates whether combining resident reported complaints with administrative inspection history improves short-term prediction of rat related inspection failure rates among observed inspections.
+
+# Data and Methodology
+
+## Data sources and outcome
+
+The analysis uses NYC Rodent Inspection and 311 Service Request records from January 2024 through December 2025. Eligible inspections are initial or compliance inspections with results classified as Passed, Failed for Rat Activity, Failed for Rat Activity and Other Reason or Failed for Other Reason. The two rat related failure categories define the positive outcome. The response is the proportion of eligible inspections with rat related failures, not the prevalence of rats across all properties.
+
+## Data preparation and eligibility rules
+
+The raw extracts contain **451,364 inspection records** and **71,038 rodent 311 requests** before the reported cleaning steps. The inspection cleaning retains eligible inspection types and outcome categories, standardizes ZIP codes as five-character strings, removes invalid ZIPs and creates a binary rat-failure flag. The complaint cleaning standardizes ZIP codes and aggregates complaint counts. The original analysis reported **381,736 eligible inspection records** and **71,037 cleaned complaint records**.
+
+| Stage | Rule or transformation | Analytical purpose |
+|:--|:--|:--|
+| Inspection eligibility | Initial and Compliance only (Four defined outcome categories) | Comparable rat-failure denominator |
+| Failure coding | Two rat-related failure categories coded 1 (Other eligible results coded 0) | Binary inspection outcome |
+| Geography | Standardize ZIP codes (Exclude missing, malformed, and `00000`) | Consistent spatial keys |
+| Monthly aggregation | Count inspections, failures and 311 complaints by ZIP and month | Establish ZIP month unit |
+| Complete predictor panel | All observed ZIPs crossed with January 2024–November 2025 | Include months with zero recorded complaints |
+| Target alignment | Outcome month = predictor month + 1 | Prevent using future inspection outcomes as predictors |
+| Outcome eligibility | Retain ZIP months with at least one next-month inspection | Ensure defined failure rate outcome |
+| Historical subset | Require observed predictor-month inspection history and three-month complaint sum | Comparable models with complete historical predictors |
+
+**Table 1. Data-processing decisions.** The complete panel has 3,913 outcome-observed ZIP months, though this does not mean every ZIP was inspected in every month. A zero complaint count means no complaint was recorded, not necessarily that no rodents were present.
+
+## Data integration and historical features
+
+The unit of analysis is the **ZIP code month**. Inspection results and rodent complaints are aggregated by ZIP code and month. Complaints and inspection histories available in predictor month *t* are used to predict the failure rate among inspections in month *t + 1*. Predictors include complaint counts, log-transformed complaints, current predictor-month inspection failure rate and count, the total complaints over three months ending in *t*, borough and outcome calendar month. ZIP months with no observed outcome-month inspections are excluded; missing historical inspections are not coded as zero activity.
+
+## Predictor definitions and time alignment
+
+| Variable | Definition | Time used |
+|:--|:--|:--|
+| `complaints` | Number of rodent 311 requests in a ZIP | Predictor month *t* |
+| `log_complaints` | `log(1 + complaints)` | Predictor month *t* |
+| `previous_failure_rate` | Rat-related failures / eligible inspections | Predictor month *t* |
+| `previous_inspections` | Eligible inspection count | Predictor month *t* |
+| `complaints_3m` | Total complaints in months *t − 2*, *t − 1*, and *t* | History available through *t* |
+| `borough` | Most frequent borough assignment observed for the ZIP | Geographic control |
+| `season_month` | Calendar month of the outcome | Outcome month *t + 1* |
+| `rat_failure_rate` | Rat related failures / eligible inspections | Outcome month *t + 1* |
+
+**Table 2. Predictor and outcome definitions.** The word *previous* refers to the month before the outcome, not necessarily a lag relative to the predictor month. The rolling complaint total includes the current predictor month. Month of year is known in advance and is not a future-outcome leakage.
+
+## Modeling and evaluation
+
+Pearson and Spearman correlations describe preliminary relationships. A binomial generalized linear model estimates the association of complaints with inspection failures. The reported full-sample association uses ZIP code clustered standard errors and adjusts for borough and calendar month, but **does not adjust for historical inspection features**. Predictive models include binomial regression, Random Forest regression and Gradient Boosting regression. Models are trained on earlier outcomes (2024) and tested on later outcomes (2025). The historical feature comparison uses the same test observations for all models.
+
+The principal regression for inference uses the binomial counts of failed and non-failed inspections, with ZIP clustered standard errors to account for repeated ZIP observations. The prediction models use inspection-weighted fitting where specified, but **reported MAE and RMSE treat each test ZIP month equally**. So, high volume and low volume ZIP months have equal influence on the reported prediction error despite differing precision of their observed failure rates.
+
+Model performance was evaluated using mean absolute error (MAE) and root mean squared error (RMSE), with lower values revealing better predictive accuracy. MAE measures the average absolute difference between predicted and observed inspection failure rates, while RMSE places greater emphasis on larger prediction errors. Regression associations were evaluated using odds ratios (OR), 95% confidence intervals and p-values.
+
+The historical models require three months of complaint history and an observed prior inspection failure rate. ZIP month observations without the required historical information were excluded, reducing the modeling dataset from 3,913 to 3,400 observations. The resulting sample contained 1,437 training observations and 1,963 testing observations. Consequently, the final models were evaluated only on ZIP months with available historical inspection records, which may limit the generalizability of their predictive performance. In addition, January through March were absent from the historical training outcomes, so those months in the test period used April's seasonal reference effect.
+
+```{r}
+#| include: false
+
+library(reticulate)
+
+Sys.setenv(RETICULATE_PYTHON = "managed")
+
+py_require(
+  packages = c(
+    "numpy",
+    "pandas",
+    "matplotlib",
+    "scipy",
+    "requests",
+    "scikit-learn",
+    "statsmodels",
+    "tabulate"
+  ),
+  python_version = "3.11",
+  action = "set"
+)
+```
+
+```{python}
+#| include: false
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import requests
+from pathlib import Path
+
+from scipy.stats import pearsonr, spearmanr
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_squared_error
+)
+
+import statsmodels.api as sm
+
+from sklearn.ensemble import (
+    RandomForestRegressor,
+    GradientBoostingRegressor
+)
+```
+
+```{python}
+#| eval: false
+#| include: false
+# Create folders for project files
+
+Path("data_raw").mkdir(exist_ok=True)
+Path("data_processed").mkdir(exist_ok=True)
+Path("figures").mkdir(exist_ok=True)
+Path("tables").mkdir(exist_ok=True)
+```
+
+```{python}
+#| eval: false
+#| include: false
+# Download NYC Open Data in batches
+# Create a reusable download function
+# For January 2024 through December 2025
+
+def download_nyc(dataset_id, columns, where):
+
+    url = (
+        f"https://data.cityofnewyork.us/resource/"
+        f"{dataset_id}.json"
+    )
+
+    batch_size = 50000
+    offset = 0
+    data = []
+
+    while True:
+
+        params = {
+            "$select": columns,
+            "$where": where,
+            "$order": ":id",
+            "$limit": batch_size,
+            "$offset": offset
+        }
+
+        response = requests.get(
+            url,
+            params=params,
+            timeout=120
+        )
+
+        response.raise_for_status()
+
+        batch = response.json()
+
+        if not batch:
+            break
+
+        data.extend(batch)
+        offset += len(batch)
+
+        print(f"Downloaded {offset:,} records")
+
+        if len(batch) < batch_size:
+            break
+
+    return pd.DataFrame(data)
+```
+
+```{python}
+#| eval: false
+#| include: false
+# NYC Rodent Inspections Dataset Import
+
+rodent = download_nyc(
+    dataset_id="p937-wjvj",
+
+    columns=(
+        "job_id, inspection_date, inspection_type, "
+        "result, zip_code, borough"
+    ),
+
+    where=(
+        "inspection_date >= '2024-01-01T00:00:00' "
+        "AND inspection_date < '2026-01-01T00:00:00'"
+    )
+)
+
+# Save raw data
+rodent.to_csv(
+    "data_raw/rodent_inspections.csv",
+    index=False
+)
+
+# Examine dataset
+print(rodent.shape)
+print(rodent.head())
+
+# Inspect result categories
+print(rodent["result"].value_counts(dropna=False))
+```
+
+```{python}
+#| eval: false
+#| include: false
+# NYC 311 Rodent Complaints
+
+complaints = download_nyc(
+    dataset_id="erm2-nwe9",
+
+    columns=(
+        "unique_key, created_date, complaint_type, "
+        "incident_zip, borough"
+    ),
+
+    where=(
+        "complaint_type = 'Rodent' "
+        "AND created_date >= '2024-01-01T00:00:00' "
+        "AND created_date < '2026-01-01T00:00:00'"
+    )
+)
+
+# Save raw data
+complaints.to_csv(
+    "data_raw/rodent_311.csv",
+    index=False
+)
+
+# Examine dataset
+print(complaints.shape)
+print(complaints.head())
+
+# Complaints by borough
+print(complaints["borough"].value_counts(dropna=False))
+```
+
+```{python}
+#| include: false
+# Load previously downloaded datasets
+
+rodent = pd.read_csv(
+    "data_raw/rodent_inspections.csv",
+    dtype={"zip_code": "string"}
+)
+
+complaints = pd.read_csv(
+    "data_raw/rodent_311.csv",
+    dtype={"incident_zip": "string"}
+)
+
+# Convert dates
+rodent["inspection_date"] = pd.to_datetime(
+    rodent["inspection_date"]
+)
+
+complaints["created_date"] = pd.to_datetime(
+    complaints["created_date"]
+)
+```
+
+```{python}
+#| include: false
+# Clean Rodent Inspection Data
+
+valid_results = [
+    "Passed",
+    "Failed for Rat Activity",
+    "Failed for Rat Activity and Other Reason",
+    "Failed for Other Reason"
+]
+
+rodent_clean = rodent[
+    rodent["inspection_type"].isin(
+        ["Initial", "Compliance"]
+    )
+    & rodent["result"].isin(valid_results)
+].copy()
+
+# Convert dates
+rodent_clean["inspection_date"] = pd.to_datetime(
+    rodent_clean["inspection_date"]
+)
+
+# Standardize ZIP codes
+rodent_clean["zip_code"] = (
+    rodent_clean["zip_code"]
+    .astype("string")
+    .str.strip()
+    .str.zfill(5)
+)
+
+# Create monthly variable
+rodent_clean["month"] = (
+    rodent_clean["inspection_date"]
+    .dt.to_period("M")
+    .dt.to_timestamp()
+)
+
+# Create binary outcome
+rodent_clean["rat_failure"] = (
+    rodent_clean["result"].isin([
+        "Failed for Rat Activity",
+        "Failed for Rat Activity and Other Reason"
+    ])
+).astype(int)
+
+# Remove missing/invalid ZIP codes
+rodent_clean = rodent_clean[
+    rodent_clean["zip_code"].str.fullmatch(
+        r"\d{5}", na=False
+    )
+    & (rodent_clean["zip_code"] != "00000")
+].copy()
+
+```
+
+```{python}
+#| include: false
+# Clean NYC 311 Rodent Complaints
+
+complaints_clean = complaints.copy()
+
+# Convert dates
+complaints_clean["created_date"] = pd.to_datetime(
+    complaints_clean["created_date"]
+)
+
+# Standardize ZIP codes
+complaints_clean["zip_code"] = (
+    complaints_clean["incident_zip"]
+    .astype("string")
+    .str.strip()
+    .str.zfill(5)
+)
+
+# Create monthly variable
+complaints_clean["month"] = (
+    complaints_clean["created_date"]
+    .dt.to_period("M")
+    .dt.to_timestamp()
+)
+
+# Remove missing/invalid ZIP codes
+complaints_clean = complaints_clean[
+    complaints_clean["zip_code"].str.fullmatch(
+        r"\d{5}", na=False
+    )
+    & (complaints_clean["zip_code"] != "00000")
+].copy()
+
+```
+
+```{python}
+#| include: false
+# Monthly inspection outcomes by ZIP code
+
+rodent_monthly = (
+    rodent_clean
+    .groupby(["zip_code", "month"])
+    .agg(
+        inspections=("rat_failure", "size"),
+        rat_failures=("rat_failure", "sum")
+    )
+    .reset_index()
+)
+
+rodent_monthly["rat_failure_rate"] = (
+    rodent_monthly["rat_failures"]
+    / rodent_monthly["inspections"]
+)
+
+```
+
+```{python}
+#| include: false
+# Monthly rodent complaints by ZIP code
+# Aggregate complaints
+
+complaints_monthly = (
+    complaints_clean
+    .groupby(["zip_code", "month"])
+    .size()
+    .reset_index(name="complaints")
+)
+
+```
+
+```{python}
+#| include: false
+# Create Complete ZIP month Dataset
+
+# Include all ZIP codes observed in either dataset
+zip_codes = sorted(
+    set(rodent_monthly["zip_code"])
+    | set(complaints_monthly["zip_code"])
+)
+
+# Predictor months: January 2024 through November 2025
+months = pd.date_range(
+    start="2024-01-01",
+    end="2025-11-01",
+    freq="MS"
+)
+
+# Create all ZIP month combinations
+panel = pd.MultiIndex.from_product(
+    [zip_codes, months],
+    names=["zip_code", "month"]
+).to_frame(index=False)
+
+# Add complaint counts
+panel = panel.merge(
+    complaints_monthly,
+    on=["zip_code", "month"],
+    how="left"
+)
+
+# No recorded complaints means zero complaints
+panel["complaints"] = (
+    panel["complaints"].fillna(0).astype(int)
+)
+
+# Define the following month as the outcome period
+panel["outcome_month"] = (
+    panel["month"] + pd.DateOffset(months=1)
+)
+
+# Add following-month inspection outcomes
+capstone_data = panel.merge(
+    rodent_monthly.rename(
+        columns={"month": "outcome_month"}
+    ),
+    on=["zip_code", "outcome_month"],
+    how="left"
+)
+
+# Keep ZIP months with observed inspections
+capstone_data = capstone_data[
+    capstone_data["inspections"].notna()
+    & (capstone_data["inspections"] > 0)
+].copy()
+
+# # Save updated dataset
+# capstone_data.to_csv(
+#     "data_processed/capstone_monthly.csv",
+#     index=False
+# )
+
+```
+
+# Exploratory Data Analysis
+
+The descriptive figures show changes over time and differences across inspected locations. They do not establish causation or represent rodent prevalence at uninspected properties.
+
+## Data-quality and inspection-volume checks
+
+| Quality check | Observed result | Implication |
+|:--|--:|:--|
+| ZIP month observations with defined next-month outcomes | 3,913 | Full analytical panel |
+| Duplicate ZIP month keys | 0 | No duplicate panel records |
+| Failures exceeding inspections | 0 | Outcome counts internally consistent |
+| ZIP months with fewer than 5 inspections | 667 | Rates may be unstable |
+| ZIP months with fewer than 10 inspections | 1,226 | Many ZIP months have limited denominators |
+| ZIP months with at least 30 inspections | 1,444 | More precisely estimated observed rates |
+
+**Table 3. Reported validation and sample-size diagnostics.** Small denominators are important since a single failure can substantially change the observed rate in a ZIP month with only a few inspections.
+
+## Monthly complaint trends
+
+Complaint volumes generally rose in warmer months. December 2025 had 1,133 recorded complaints compared with 1,870 in December 2024; records extend through December 31 in both years, so the decrease is not explained by an obviously truncated final month. Completeness of the source extract cannot be established from dates alone.
+
+
+```{python}
+#| fig-cap: "Monthly NYC 311 rodent complaints, January 2024–December 2025."
+#| echo: false
+#| warning: false
+#| message: false
+#| results: hide
+#| fig-width: 8
+#| fig-height: 4.5
+
+
+monthly_complaints = (
+    complaints_clean
+    .groupby("month")
+    .size()
+    .reset_index(name="complaints")
+)
+
+plt.figure(figsize=(10, 5))
+
+plt.plot(
+    monthly_complaints["month"],
+    monthly_complaints["complaints"],
+    marker="o"
+)
+
+plt.title("Monthly NYC Rodent Complaints");
+plt.xlabel("Month");
+plt.ylabel("Number of Complaints");
+plt.xticks(rotation=45);
+plt.tight_layout()
+plt.show()
+```
+
+## Inspection failure trends
+
+The observed monthly failure rate fluctuated across the study period. The denominator is the number of eligible inspections conducted in each month.
+
+```{python}
+#| fig-cap: "Monthly rat-related inspection failure rates among eligible inspections."
+#| echo: false
+#| warning: false
+#| message: false
+#| results: hide
+#| fig-width: 8
+#| fig-height: 4.5
+
+monthly_inspections = (
+    rodent_monthly
+    .groupby("month")
+    .agg(
+        inspections=("inspections", "sum"),
+        rat_failures=("rat_failures", "sum")
+    )
+    .reset_index()
+)
+
+monthly_inspections["failure_rate"] = (
+    monthly_inspections["rat_failures"]
+    / monthly_inspections["inspections"]
+)
+
+plt.figure(figsize=(10, 5))
+
+plt.plot(
+    monthly_inspections["month"],
+    monthly_inspections["failure_rate"] * 100,
+    marker="o"
+)
+
+plt.title("Monthly Rat-Related Inspection Failure Rates");
+plt.xlabel("Month");
+plt.ylabel("Failure Rate (%)");
+plt.xticks(rotation=45);
+plt.tight_layout()
+plt.show()
+
+```
+
+## Geographic differences
+
+| Borough | Inspections | Rat-related failures | Failure rate |
+|:--|--:|--:|--:|
+| Bronx | 80,041 | 25,165 | 31.44% |
+| Queens | 24,070 | 7,290 | 30.29% |
+| Brooklyn | 153,365 | 44,347 | 28.92% |
+| Manhattan | 121,218 | 30,292 | 24.99% |
+| Staten Island | 3,042 | 321 | 10.55% |
+
+**Table 4. Rat-related failure rates among eligible inspections by borough.** These are descriptive rates for inspected properties. Differences may reflect inspection selection as well as underlying conditions.
+
+Among ZIP codes with at least 100 eligible inspections, the five highest observed failure rates were:
+
+| ZIP code | Inspections | Rat-related failures | Failure rate |
+|:--|--:|--:|--:|
+| 11226 | 1,661 | 1,127 | 67.85% |
+| 11249 | 454 | 275 | 60.57% |
+| 11217 | 1,055 | 629 | 59.62% |
+| 10471 | 120 | 69 | 57.50% |
+| 11232 | 654 | 375 | 57.34% |
+
+**Table 5. Highest failure-rate ZIP codes after a minimum-100-inspection filter.** The threshold avoids ranking ZIP codes solely on very small denominators; it does not eliminate inspection-selection bias.
+
+Borough-level failure rates describe inspected locations and may reflect differences in inspection targeting as well as underlying conditions.
+
+## Relationship Between Rodent Complaints and Future Inspection Failures
+
+Figure 3 illustrates the relationship between previous-month 311 rodent complaints and next-month rat related inspection failure rates across NYC ZIP codes. Most observations are concentrated at lower complaint counts, with substantial variation in subsequent failure rates. A Pearson correlation (r = 0.2265) indicates a weak positive linear association, suggesting that higher complaint volumes are generally associated with higher subsequent failure rates. However, the dispersion indicates that complaint volume alone provides limited information about future inspection outcomes. These findings motivate the inclusion of historical inspection activity, borough and seasonal predictors in subsequent models.
+
+```{python}
+#| fig-cap: "311 Complaints vs. Next-Month Rat Failure Rate."
+#| echo: false
+#| warning: false
+#| message: false
+#| results: hide
+#| fig-width: 8
+#| fig-height: 4.5
+
+plt.figure(figsize=(9, 6))
+
+plt.scatter(
+    capstone_data["complaints"],
+    capstone_data["rat_failure_rate"],
+    alpha=0.3
+)
+
+plt.title("311 Complaints vs. Next-Month Rat Failure Rate");
+plt.xlabel("Previous-Month Rodent Complaints");
+plt.ylabel("Next-Month Rat Failure Rate");
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| include: false
+# Check Inspection Sample Sizes
+
+print("ZIP months with fewer than 5 inspections:",
+      (capstone_data["inspections"] < 5).sum())
+
+print("ZIP months with fewer than 10 inspections:",
+      (capstone_data["inspections"] < 10).sum())
+
+print("ZIP months with at least 30 inspections:",
+      (capstone_data["inspections"] >= 30).sum())
+```
+
+```{python}
+#| include: false
+# Investigate Monthly Complaint Data Quality
+
+monthly_quality = (
+    complaints_clean
+    .groupby("month")
+    .agg(
+        complaints=("zip_code", "size"),
+        first_date=("created_date", "min"),
+        last_date=("created_date", "max")
+    )
+    .reset_index()
+    .sort_values("month")
+)
+
+print(monthly_quality.tail(6).to_string(index=False))
+
+# Compare December 2025 with December 2024
+december_comparison = monthly_quality[
+    monthly_quality["month"].dt.month == 12
+]
+
+print("\nDecember comparison:")
+print(december_comparison.to_string(index=False))
+```
+
+```{python}
+#| include: false
+# Statistical modeling
+# Create modeling dataset
+
+model_data = capstone_data.copy()
+
+# Log-transform complaint counts
+model_data["log_complaints"] = np.log1p(
+    model_data["complaints"]
+)
+
+# Verify modeling variables
+print(
+    model_data[
+        [
+            "zip_code",
+            "month",
+            "complaints",
+            "log_complaints",
+            "inspections",
+            "rat_failures",
+            "rat_failure_rate"
+        ]
+    ].head()
+)
+```
+
+```{python}
+#| include: false
+# Correlation Analysis
+
+# Pearson correlation
+pearson_corr, pearson_p = pearsonr(
+    model_data["complaints"],
+    model_data["rat_failure_rate"]
+)
+
+# Spearman correlation
+spearman_corr, spearman_p = spearmanr(
+    model_data["complaints"],
+    model_data["rat_failure_rate"]
+)
+
+print("Pearson correlation:", round(pearson_corr, 4))
+print("Pearson p-value:", round(pearson_p, 4))
+
+print("\nSpearman correlation:", round(spearman_corr, 4))
+print("Spearman p-value:", round(spearman_p, 4))
+```
+
+```{python}
+#| include: false
+# Binomial logical regression
+# Predictor
+X = sm.add_constant(
+    model_data[["log_complaints"]]
+)
+
+# Outcome: proportion of failed inspections
+y = model_data["rat_failure_rate"]
+
+# Fit binomial model using inspection counts
+binomial_model = sm.GLM(
+    y,
+    X,
+    family=sm.families.Binomial(),
+    var_weights=model_data["inspections"]
+)
+
+results = binomial_model.fit(
+    cov_type="cluster",
+    cov_kwds={
+        "groups": model_data["zip_code"]
+    }
+)
+
+print(results.summary())
+```
+
+```{python}
+#| include: false
+# Odds Ratios (OR) and Confidence Intervals
+
+odds_ratios = np.exp(results.params)
+
+confidence_intervals = np.exp(
+    results.conf_int()
+)
+
+odds_table = pd.DataFrame({
+    "Odds Ratio": odds_ratios,
+    "CI Lower": confidence_intervals[0],
+    "CI Upper": confidence_intervals[1],
+    "P-value": results.pvalues
+})
+
+print(odds_table.round(4))
+
+```
+
+```{python}
+#| include: false
+# Time-based evaluation model
+
+train = model_data[
+    model_data["outcome_month"] < "2025-01-01"
+].copy()
+
+test = model_data[
+    model_data["outcome_month"] >= "2025-01-01"
+].copy()
+
+# Fit model on training data only
+X_train = sm.add_constant(
+    train[["log_complaints"]]
+)
+
+X_test = sm.add_constant(
+    test[["log_complaints"]],
+    has_constant="add"
+)
+
+train_model = sm.GLM(
+    train["rat_failure_rate"],
+    X_train,
+    family=sm.families.Binomial(),
+    var_weights=train["inspections"]
+).fit()
+
+# Predict future failure rates
+test["predicted_failure_rate"] = (
+    train_model.predict(X_test)
+)
+
+# print("Training observations:", len(train))
+# print("Testing observations:", len(test))
+```
+
+```{python}
+#| include: false
+# Prediction Evaluation
+
+mae = mean_absolute_error(
+    test["rat_failure_rate"],
+    test["predicted_failure_rate"]
+)
+
+rmse = np.sqrt(
+    mean_squared_error(
+        test["rat_failure_rate"],
+        test["predicted_failure_rate"]
+    )
+)
+
+# print("Mean Absolute Error:", round(mae, 4))
+# print("Root Mean Squared Error:", round(rmse, 4))
+```
+
+```{python}
+#| include: false
+# Baseline model comparison
+
+# Historical inspection-weighted failure rate
+baseline_rate = (
+    train["rat_failures"].sum()
+    / train["inspections"].sum()
+)
+
+# Predict the same historical rate for every test observation
+test["baseline_prediction"] = baseline_rate
+
+# Calculate baseline errors
+baseline_mae = mean_absolute_error(
+    test["rat_failure_rate"],
+    test["baseline_prediction"]
+)
+
+baseline_rmse = np.sqrt(
+    mean_squared_error(
+        test["rat_failure_rate"],
+        test["baseline_prediction"]
+    )
+)
+
+# Compare model performance
+comparison = pd.DataFrame({
+    "Model": [
+        "Historical Baseline",
+        "Complaint-Based Regression"
+    ],
+    "MAE": [
+        baseline_mae,
+        mae
+    ],
+    "RMSE": [
+        baseline_rmse,
+        rmse
+    ]
+})
+
+print("Historical baseline rate:", round(baseline_rate, 4))
+print("\nModel Comparison:")
+print(comparison.round(4))
+```
+
+```{python}
+#| include: false
+# Expanding the statistical modeling
+# Add Borough Information
+# Assigns a borough to each ZIP code using the most frequently recorded borough across your datasets.
+# limitations: some ZIP codes may be associated with multiple boroughs.
+
+# Combine ZIP-to-borough information from both datasets
+rodent_geo = rodent_clean[
+    ["zip_code", "borough"]
+].copy()
+
+complaints_geo = complaints_clean[
+    ["zip_code", "borough"]
+].copy()
+
+geo_data = pd.concat(
+    [rodent_geo, complaints_geo],
+    ignore_index=True
+)
+
+# Standardize borough names
+geo_data["borough"] = (
+    geo_data["borough"]
+    .astype("string")
+    .str.strip()
+    .str.upper()
+)
+
+valid_boroughs = [
+    "MANHATTAN",
+    "BRONX",
+    "BROOKLYN",
+    "QUEENS",
+    "STATEN ISLAND"
+]
+
+geo_data = geo_data[
+    geo_data["borough"].isin(valid_boroughs)
+].copy()
+
+# Count records supporting each ZIP-borough pairing
+borough_counts = (
+    geo_data
+    .groupby(["zip_code", "borough"])
+    .size()
+    .reset_index(name="records")
+)
+
+# Identify ZIP codes associated with multiple boroughs
+ambiguous_zips = (
+    borough_counts
+    .groupby("zip_code")["borough"]
+    .nunique()
+)
+
+print(
+    "ZIP codes associated with multiple boroughs:",
+    (ambiguous_zips > 1).sum()
+)
+
+# Select the most frequently recorded borough per ZIP
+zip_borough = (
+    borough_counts
+    .sort_values(
+        ["zip_code", "records", "borough"],
+        ascending=[True, False, True]
+    )
+    .drop_duplicates("zip_code")
+    [["zip_code", "borough"]]
+)
+
+# Add borough to modeling dataset
+model_data = model_data.merge(
+    zip_borough,
+    on="zip_code",
+    how="left",
+    validate="many_to_one"
+)
+
+# print("\nBorough distribution:")
+# print(model_data["borough"].value_counts(dropna=False))
+
+```
+
+```{python}
+#| include: false
+# Identify Ambiguous ZIP Codes
+
+# Find ZIP codes assigned to multiple boroughs
+ambiguous_zip_list = ambiguous_zips[
+    ambiguous_zips > 1
+].index.tolist()
+
+# Display borough assignments and record counts
+ambiguous_details = (
+    borough_counts[
+        borough_counts["zip_code"].isin(
+            ambiguous_zip_list
+        )
+    ]
+    .sort_values(
+        ["zip_code", "records"],
+        ascending=[True, False]
+    )
+)
+
+print("Ambiguous ZIP codes:")
+print(ambiguous_details.to_string(index=False))
+
+# Show current assignments
+print("\nCurrent borough assignments:")
+print(
+    zip_borough[
+        zip_borough["zip_code"].isin(
+            ambiguous_zip_list
+        )
+    ].to_string(index=False)
+)
+```
+
+```{python}
+#| include: false
+# Create Seasonal Variables
+
+# Extract outcome month
+model_data["season_month"] = (
+    pd.to_datetime(model_data["outcome_month"])
+    .dt.month
+)
+
+# Check monthly distribution
+print(
+    model_data["season_month"]
+    .value_counts()
+    .sort_index()
+)
+```
+
+```{python}
+#| include: false
+# Prepare Training and Testing Data
+
+expanded_data = model_data.dropna(
+    subset=["borough", "season_month"]
+).copy()
+
+train_expanded = expanded_data[
+    expanded_data["outcome_month"] < "2025-01-01"
+].copy()
+
+test_expanded = expanded_data[
+    expanded_data["outcome_month"] >= "2025-01-01"
+].copy()
+
+```
+
+```{python}
+#| include: false
+# Fit and Evaluate Binomial Models
+
+def evaluate_binomial_model(
+    train_df,
+    test_df,
+    predictors,
+    model_name
+):
+
+    train_features = train_df[predictors].copy()
+    test_features = test_df[predictors].copy()
+
+    # Use February as the reference month
+    if "season_month" in predictors:
+
+        categories = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1]
+
+        train_features["season_month"] = pd.Categorical(
+            train_features["season_month"],
+            categories=categories
+        )
+
+        test_features["season_month"] = pd.Categorical(
+            test_features["season_month"],
+            categories=categories
+        )
+
+    categorical_cols = [
+        col for col in predictors
+        if col in ["borough", "season_month"]
+    ]
+
+    # Create dummy variables
+    X_train = pd.get_dummies(
+        train_features,
+        columns=categorical_cols,
+        drop_first=True,
+        dtype=float
+    )
+
+    X_test = pd.get_dummies(
+        test_features,
+        columns=categorical_cols,
+        drop_first=True,
+        dtype=float
+    )
+
+    # Remove January dummy because January is absent in training
+    if "season_month" in predictors:
+
+        january_col = "season_month_1"
+
+        X_train = X_train.drop(
+            columns=[january_col],
+            errors="ignore"
+        )
+
+        X_test = X_test.drop(
+            columns=[january_col],
+            errors="ignore"
+        )
+
+    # Align testing columns with training columns
+    X_test = X_test.reindex(
+        columns=X_train.columns,
+        fill_value=0
+    )
+
+    # Remove predictors with no variation in training
+    constant_cols = [
+        col for col in X_train.columns
+        if X_train[col].nunique() <= 1
+    ]
+
+    X_train = X_train.drop(columns=constant_cols)
+    X_test = X_test.drop(columns=constant_cols)
+
+    # Add intercept
+    X_train = sm.add_constant(
+        X_train,
+        has_constant="add"
+    )
+
+    X_test = sm.add_constant(
+        X_test,
+        has_constant="add"
+    )
+
+    # Verify the design matrix has full rank
+    assert np.linalg.matrix_rank(X_train.to_numpy()) == X_train.shape[1], (
+        "Training design matrix is rank-deficient."
+    )
+
+    # Fit binomial regression
+    model = sm.GLM(
+        train_df["rat_failure_rate"],
+        X_train,
+        family=sm.families.Binomial(),
+        var_weights=train_df["inspections"]
+    ).fit()
+
+    # Generate predictions
+    predictions = model.predict(X_test)
+
+    # Calculate prediction errors
+    mae = mean_absolute_error(
+        test_df["rat_failure_rate"],
+        predictions
+    )
+
+    rmse = np.sqrt(
+        mean_squared_error(
+            test_df["rat_failure_rate"],
+            predictions
+        )
+    )
+
+    return {
+        "Model": model_name,
+        "MAE": mae,
+        "RMSE": rmse,
+        "Predictions": predictions,
+        "Results": model
+    }
+```
+
+```{python}
+#| include: false
+# Train all 3 Expanded Models
+
+# Complaints only model
+model_1 = evaluate_binomial_model(
+    train_expanded,
+    test_expanded,
+    ["log_complaints"],
+    "Complaints Only"
+)
+
+# Complaints + Borough model
+model_2 = evaluate_binomial_model(
+    train_expanded,
+    test_expanded,
+    ["log_complaints", "borough"],
+    "Complaints + Borough"
+)
+
+# Complaints + Borough + Seasonality model
+model_3 = evaluate_binomial_model(
+    train_expanded,
+    test_expanded,
+    ["log_complaints", "borough", "season_month"],
+    "Complaints + Borough + Seasonality"
+)
+```
+
+```{python}
+#| include: false
+# Compare All Models
+
+baseline_rate_expanded = (
+    train_expanded["rat_failures"].sum()
+    / train_expanded["inspections"].sum()
+)
+
+baseline_predictions = np.full(
+    len(test_expanded),
+    baseline_rate_expanded
+)
+
+baseline_mae_expanded = mean_absolute_error(
+    test_expanded["rat_failure_rate"],
+    baseline_predictions
+)
+
+baseline_rmse_expanded = np.sqrt(
+    mean_squared_error(
+        test_expanded["rat_failure_rate"],
+        baseline_predictions
+    )
+)
+
+model_comparison = pd.DataFrame([
+    {
+        "Model": "Historical Baseline",
+        "MAE": baseline_mae_expanded,
+        "RMSE": baseline_rmse_expanded
+    },
+    {
+        "Model": model_1["Model"],
+        "MAE": model_1["MAE"],
+        "RMSE": model_1["RMSE"]
+    },
+    {
+        "Model": model_2["Model"],
+        "MAE": model_2["MAE"],
+        "RMSE": model_2["RMSE"]
+    },
+    {
+        "Model": model_3["Model"],
+        "MAE": model_3["MAE"],
+        "RMSE": model_3["RMSE"]
+    }
+])
+
+model_comparison = model_comparison.sort_values(
+    "MAE"
+)
+
+print(model_comparison.round(4))
+```
+
+```{python}
+#| include: false
+# Robustness anlysis
+# Compare Models With and Without Complaints
+
+# Model without complaint volume
+model_no_complaints = evaluate_binomial_model(
+    train_expanded,
+    test_expanded,
+    ["borough", "season_month"],
+    "Borough + Seasonality"
+)
+
+# Compare with full model
+complaint_comparison = pd.DataFrame({
+    "Model": [
+        model_no_complaints["Model"],
+        model_3["Model"]
+    ],
+    "MAE": [
+        model_no_complaints["MAE"],
+        model_3["MAE"]
+    ],
+    "RMSE": [
+        model_no_complaints["RMSE"],
+        model_3["RMSE"]
+    ]
+})
+
+print(complaint_comparison.round(4))
+```
+```{python}
+#| include: false
+# Sensitivity Analysis: Inspection Counts
+# Examine whether model performance changes when we restrict evaluation to ZIP months with more inspections.
+# Evaluates the same fitted model on subsets containing ZIP months with at least 1, 5, 10, or 30 inspections.
+
+sensitivity_results = []
+
+for minimum in [1, 5, 10, 30]:
+
+    subset = test_expanded[
+        test_expanded["inspections"] >= minimum
+    ].copy()
+
+    predictions = model_3["Predictions"].reindex(
+        subset.index
+    )
+
+    if len(subset) == 0:
+        continue
+
+    mae = mean_absolute_error(
+        subset["rat_failure_rate"],
+        predictions
+    )
+
+    rmse = np.sqrt(
+        mean_squared_error(
+            subset["rat_failure_rate"],
+            predictions
+        )
+    )
+
+    sensitivity_results.append({
+        "Minimum Inspections": minimum,
+        "Observations": len(subset),
+        "MAE": mae,
+        "RMSE": rmse
+    })
+
+sensitivity_table = pd.DataFrame(
+    sensitivity_results
+)
+
+print(sensitivity_table.round(4))
+```
+
+```{python}
+#| include: false
+# Cluster-Robust Binomial Regression
+
+# Prepare predictors
+inference_data = expanded_data.copy()
+
+inference_data["season_month"] = pd.Categorical(
+    inference_data["season_month"],
+    categories=list(range(1, 13))
+)
+
+X_inference = pd.get_dummies(
+    inference_data[
+        ["log_complaints", "borough", "season_month"]
+    ],
+    columns=["borough", "season_month"],
+    drop_first=True,
+    dtype=float
+)
+
+X_inference = sm.add_constant(
+    X_inference,
+    has_constant="add"
+)
+
+# Binomial outcomes: failures and non-failures
+y_inference = np.column_stack([
+    inference_data["rat_failures"],
+    inference_data["inspections"]
+    - inference_data["rat_failures"]
+])
+
+# Fit binomial regression
+inference_model = sm.GLM(
+    y_inference,
+    X_inference,
+    family=sm.families.Binomial()
+)
+
+inference_results = inference_model.fit(
+    cov_type="cluster",
+    cov_kwds={
+        "groups": inference_data["zip_code"]
+    }
+)
+
+print(inference_results.summary())
+```
+
+```{python}
+#| include: false
+# Final Complaint Effect
+
+coef = inference_results.params["log_complaints"]
+
+odds_ratio = np.exp(coef)
+
+ci = np.exp(
+    inference_results.conf_int().loc[
+        "log_complaints"
+    ]
+)
+
+p_value = inference_results.pvalues[
+    "log_complaints"
+]
+
+print("Complaint Odds Ratio:", round(odds_ratio, 4))
+
+print(
+    "95% Confidence Interval:",
+    round(ci.iloc[0], 4),
+    "-",
+    round(ci.iloc[1], 4)
+)
+
+print("P-value:", round(p_value, 4))
+```
+
+```{python}
+#| include: false
+# Geographic Sensitivity Analysis
+
+# ZIP codes with conflicting borough assignments
+ambiguous_zip_codes = ["10463", "11370", "11385"]
+
+# Exclude ambiguous ZIP codes
+geo_sensitivity = inference_data[
+    ~inference_data["zip_code"].isin(
+        ambiguous_zip_codes
+    )
+].copy()
+
+# Prepare predictors
+X_geo = pd.get_dummies(
+    geo_sensitivity[
+        ["log_complaints", "borough", "season_month"]
+    ],
+    columns=["borough", "season_month"],
+    drop_first=True,
+    dtype=float
+)
+
+X_geo = sm.add_constant(
+    X_geo,
+    has_constant="add"
+)
+
+# Prepare binomial outcomes
+y_geo = np.column_stack([
+    geo_sensitivity["rat_failures"],
+    geo_sensitivity["inspections"]
+    - geo_sensitivity["rat_failures"]
+])
+
+# Fit cluster-robust regression
+geo_model = sm.GLM(
+    y_geo,
+    X_geo,
+    family=sm.families.Binomial()
+).fit(
+    cov_type="cluster",
+    cov_kwds={
+        "groups": geo_sensitivity["zip_code"]
+    }
+)
+
+# Extract complaint effect
+geo_coef = geo_model.params["log_complaints"]
+
+geo_or = np.exp(geo_coef)
+
+geo_ci = np.exp(
+    geo_model.conf_int().loc[
+        "log_complaints"
+    ]
+)
+
+geo_p = geo_model.pvalues["log_complaints"]
+
+# Compare results
+geo_comparison = pd.DataFrame({
+    "Model": [
+        "Full Dataset",
+        "Excluding Ambiguous ZIP Codes"
+    ],
+    "Observations": [
+        len(inference_data),
+        len(geo_sensitivity)
+    ],
+    "Odds Ratio": [
+        odds_ratio,
+        geo_or
+    ],
+    "CI Lower": [
+        ci.iloc[0],
+        geo_ci.iloc[0]
+    ],
+    "CI Upper": [
+        ci.iloc[1],
+        geo_ci.iloc[1]
+    ],
+    "P-value": [
+        p_value,
+        geo_p
+    ]
+})
+
+print(geo_comparison.round(4))
+```
+
+```{python}
+#| include: false
+# Compare Geographic Sensitivity Odds Ratios
+
+geo_comparison["OR Change (%)"] = (
+    (
+        geo_comparison["Odds Ratio"]
+        / geo_comparison.loc[
+            geo_comparison["Model"] == "Full Dataset",
+            "Odds Ratio"
+        ].iloc[0]
+    ) - 1
+) * 100
+
+# Display complete results without truncation
+print(
+    geo_comparison.to_string(
+        index=False,
+        float_format=lambda x: f"{x:.4f}"
+    )
+)
+```
+
+```{python}
+#| include: false
+# Historical and lagged features
+
+# Create a complete ZIP month history
+history = panel[["zip_code", "month", "complaints"]].copy()
+
+# Add inspection history
+history = history.merge(
+    rodent_monthly[
+        ["zip_code", "month", "inspections", "rat_failure_rate"]
+    ],
+    on=["zip_code", "month"],
+    how="left"
+)
+
+history = history.sort_values(
+    ["zip_code", "month"]
+)
+
+# Previous-month inspection activity
+history["previous_failure_rate"] = history["rat_failure_rate"]
+history["previous_inspections"] = history["inspections"]
+
+# Three-month complaint history, including predictor month
+history["complaints_3m"] = (
+    history.groupby("zip_code")["complaints"]
+    .transform(
+        lambda x: x.rolling(3, min_periods=3).sum()
+    )
+)
+
+# Keep predictors
+historical_features = history[
+    [
+        "zip_code", "month",
+        "previous_failure_rate",
+        "previous_inspections",
+        "complaints_3m"
+    ]
+]
+
+# Merge into modeling dataset
+historical_data = model_data.merge(
+    historical_features,
+    on=["zip_code", "month"],
+    how="left",
+    validate="one_to_one"
+)
+
+# print(historical_data.shape)
+# print(historical_data.head())
+```
+
+```{python}
+#| include: false
+# Prepare the modeling data
+
+historical_data = historical_data.dropna(
+    subset=[
+        "previous_failure_rate",
+        "previous_inspections",
+        "complaints_3m",
+        "borough"
+    ]
+).copy()
+
+# Chronological split
+train_hist = historical_data[
+    historical_data["outcome_month"] < "2025-01-01"
+].copy()
+
+test_hist = historical_data[
+    historical_data["outcome_month"] >= "2025-01-01"
+].copy()
+
+# Model predictors
+features = [
+    "log_complaints",
+    "previous_failure_rate",
+    "previous_inspections",
+    "complaints_3m",
+    "borough",
+    "season_month"
+]
+
+# Encode categorical variables
+
+# April is the first available training outcome month
+month_categories = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3]
+
+for df in [train_hist, test_hist]:
+    df["season_month"] = pd.Categorical(
+        df["season_month"],
+        categories=month_categories
+    )
+
+# Create dummy variables
+X_train = pd.get_dummies(
+    train_hist[features],
+    columns=["borough", "season_month"],
+    drop_first=True,
+    dtype=float
+)
+
+X_test = pd.get_dummies(
+    test_hist[features],
+    columns=["borough", "season_month"],
+    drop_first=True,
+    dtype=float
+)
+
+# Remove month categories absent from training
+missing_months = [
+    month for month in month_categories
+    if month not in train_hist["season_month"].values
+]
+
+missing_columns = [
+    f"season_month_{month}"
+    for month in missing_months
+]
+
+X_train = X_train.drop(
+    columns=missing_columns,
+    errors="ignore"
+)
+
+X_test = X_test.drop(
+    columns=missing_columns,
+    errors="ignore"
+)
+
+# Align testing columns
+X_test = X_test.reindex(
+    columns=X_train.columns,
+    fill_value=0
+)
+
+# Remove constant predictors
+constant_cols = X_train.columns[
+    X_train.nunique() <= 1
+]
+
+X_train = X_train.drop(columns=constant_cols)
+X_test = X_test.drop(columns=constant_cols)
+
+# Validate design matrix
+X_check = sm.add_constant(
+    X_train,
+    has_constant="add"
+)
+
+full_rank = (
+    np.linalg.matrix_rank(X_check.to_numpy())
+    == X_check.shape[1]
+)
+
+print("Full rank:", full_rank)
+print("Months absent from training:", missing_months)
+
+assert full_rank, "Training design matrix is still rank-deficient."
+
+# Define target variables
+y_train = train_hist["rat_failure_rate"]
+y_test = test_hist["rat_failure_rate"]
+
+# print("Training observations:", len(train_hist))
+# print("Testing observations:", len(test_hist))
+```
+
+```{python}
+#| include: false
+# Machine learning comparison
+
+models = {
+    "Random Forest": RandomForestRegressor(
+        n_estimators=200,
+        min_samples_leaf=5,
+        random_state=698,
+        n_jobs=-1
+    ),
+    "Gradient Boosting": GradientBoostingRegressor(
+        n_estimators=100,
+        learning_rate=0.05,
+        max_depth=3,
+        random_state=698
+    )
+}
+
+ml_results = []
+
+for name, model in models.items():
+
+    model.fit(
+        X_train,
+        y_train,
+        sample_weight=train_hist["inspections"]
+    )
+
+    predictions = np.clip(
+        model.predict(X_test),
+        0,
+        1
+    )
+
+    ml_results.append({
+        "Model": name,
+        "MAE": mean_absolute_error(y_test, predictions),
+        "RMSE": np.sqrt(
+            mean_squared_error(y_test, predictions)
+        )
+    })
+
+ml_comparison = pd.DataFrame(ml_results)
+
+print(ml_comparison.round(4).to_string(index=False))
+```
+
+```{python}
+#| include: false
+# Model comparison summary
+
+baseline_rate = (
+    train_hist["rat_failures"].sum()
+    / train_hist["inspections"].sum()
+)
+
+baseline_pred = np.full(len(y_test), baseline_rate)
+
+# Binomial regression with historical predictors
+X_glm_train = sm.add_constant(X_train, has_constant="add")
+X_glm_test = sm.add_constant(X_test, has_constant="add")
+
+glm_hist = sm.GLM(
+    np.column_stack([
+        train_hist["rat_failures"],
+        train_hist["inspections"] - train_hist["rat_failures"]
+    ]),
+    X_glm_train,
+    family=sm.families.Binomial()
+).fit()
+
+glm_pred = glm_hist.predict(X_glm_test)
+
+comparison_hist = pd.DataFrame([
+    {
+        "Model": "Historical Baseline",
+        "MAE": mean_absolute_error(y_test, baseline_pred),
+        "RMSE": np.sqrt(mean_squared_error(y_test, baseline_pred))
+    },
+    {
+        "Model": "Binomial Regression",
+        "MAE": mean_absolute_error(y_test, glm_pred),
+        "RMSE": np.sqrt(mean_squared_error(y_test, glm_pred))
+    }
+])
+
+comparison_hist = pd.concat(
+    [comparison_hist, ml_comparison],
+    ignore_index=True
+).sort_values("MAE")
+
+print(comparison_hist.round(4).to_string(index=False))
+```
+
+```{python}
+#| include: false
+# Remove historical inspection predictors
+historical_columns = [
+    "previous_failure_rate",
+    "previous_inspections"
+]
+
+X_train_no_history = X_train.drop(
+    columns=historical_columns
+)
+
+X_test_no_history = X_test.drop(
+    columns=historical_columns
+)
+
+# Fit regression without historical inspection variables
+X_train_reduced = sm.add_constant(
+    X_train_no_history,
+    has_constant="add"
+)
+
+X_test_reduced = sm.add_constant(
+    X_test_no_history,
+    has_constant="add"
+)
+
+reduced_model = sm.GLM(
+    np.column_stack([
+        train_hist["rat_failures"],
+        train_hist["inspections"] - train_hist["rat_failures"]
+    ]),
+    X_train_reduced,
+    family=sm.families.Binomial()
+).fit()
+
+reduced_pred = reduced_model.predict(
+    X_test_reduced
+)
+
+# Compare models
+rq2_comparison = pd.DataFrame({
+    "Model": [
+        "Without Historical Inspections",
+        "With Historical Inspections"
+    ],
+    "MAE": [
+        mean_absolute_error(y_test, reduced_pred),
+        mean_absolute_error(y_test, glm_pred)
+    ],
+    "RMSE": [
+        np.sqrt(mean_squared_error(y_test, reduced_pred)),
+        np.sqrt(mean_squared_error(y_test, glm_pred))
+    ]
+})
+
+print(rq2_comparison.round(4).to_string(index=False))
+```
+
+# Results
+
+## Correlation and adjusted complaint association
+
+| Analysis | Estimate | Interpretation |
+|:--|--:|:--|
+| Pearson correlation | 0.2265 | Weak positive linear association |
+| Spearman correlation | 0.4095 | Moderate positive rank association |
+| Adjusted complaint OR | 1.1154 | Positive association after borough and calendar-month adjustment |
+| OR 95% CI | 1.0083–1.2339 | Interval narrowly above 1 |
+| Cluster-robust p-value | 0.0339 | Evidence against a zero complaint coefficient under model assumptions |
+
+**Table 6. Correlation and adjusted association results.** Correlations are descriptive and do not account for repeated ZIP observations. The reported OR comes from the separate ZIP-clustered regression.
+
+Pearson correlation showed a weak positive association between previous-month complaints and subsequent failure rates (*r* = 0.2265); Spearman correlation was moderately positive (ρ = 0.4095). Conventional correlation p-values assume independent observations, which is not fully appropriate for repeated ZIP month data.
+
+The borough and calendar-month adjusted binomial regression with ZIP-clustered standard errors estimated a complaint odds ratio of **1.1154** (95% CI: **1.0083–1.2339**; *p* = **0.0339**). This corresponds to an approximately 11.5% increase in failure odds per one-unit increase in log(1 + complaints), among inspected ZIP months. The model does not adjust for previous inspection outcomes.
+
+## Preliminary predictive model comparison
+
+The project first compared simpler models on the larger 2025 test sample of **2,054 ZIP months**, trained on **1,859 ZIP months** with 2024 outcomes. These analyses establish how adding geography and seasonality changed predictions *before* requiring historical inspection features.
+
+| Model | MAE | RMSE |
+|:--|--:|--:|
+| Historical-average baseline | 0.1928 | 0.2329 |
+| Complaints only | 0.1866 | 0.2275 |
+| Complaints + borough | 0.1838 | 0.2274 |
+| Complaints + borough + seasonality | 0.1819 | 0.2251 |
+| Borough + seasonality, without complaints | 0.1875 | 0.2299 |
+
+**Table 7. Preliminary chronological test comparison.** Lower error indicates better predictive performance. The final row is an ablation comparison, not a step in the four model sequence. These errors **should not be directly compared as if they were on the same test observations** as the historical-feature results below.
+
+Adding borough and seasonality improved MAE from 0.1866 for complaints alone to 0.1819. Removing complaints from the borough-and-seasonality model increased MAE from 0.1819 to 0.1875, suggesting that complaint volume added modest predictive information in this preliminary specification.
+
+## Historical predictors and model evaluation
+
+Historical features were calculated from the predictor month and the preceding two complaint months. Requiring an observed predictor-month inspection rate and three month complaint history reduced the final predictive sample to **3,400 ZIP months**, with **1,437 training** and **1,963 testing** observations.
+
+On the same historical-feature evaluation sample, adding prior inspection failure rates and inspection counts reduced binomial regression MAE from **0.1738 to 0.1441** and RMSE from **0.2188 to 0.1897**.
+
+```{python}
+#| include: false
+#| output: asis
+print("**Table 9. Contribution of historical inspection features**\n")
+print(rq2_comparison.round(4).to_markdown(index=False))
+print()
+```
+
+| Model | MAE | RMSE |
+|:---|---:|---:|
+| Without Historical Inspections | 0.1738 | 0.2188 |
+| With Historical Inspections | 0.1441 | 0.1897 |
+
+**Table 8. Contribution of Historical Inspection Features**
+
+Random Forest achieved the lowest MAE, while the three fitted models showed similar overall predictive performance. All improved on the historical-average baseline.
+
+```{python}
+#| include: false
+#| output: asis
+print("**Table 10. Final chronological test-set model comparison**\n")
+print(comparison_hist.round(4).to_markdown(index=False))
+print()
+```
+
+| Model | MAE | RMSE |
+|:---|---:|---:|
+| **Random Forest** | **0.1432** | **0.1885** |
+| Binomial Regression | 0.1441 | 0.1897 |
+| Gradient Boosting | 0.1449 | 0.1890 |
+| Historical Baseline | 0.1867 | 0.2263 |
+
+**Table 9. Final Chronological Test-Set Model Comparison**
+
+```{python}
+#| fig-cap: "Final model comparison using MAE on the common historical-feature test sample. Lower is better."
+#| echo: false
+#| warning: false
+#| message: false
+#| results: hide
+#| fig-width: 8
+#| fig-height: 4.5
+
+plt.figure(figsize=(8,4)); 
+plt.barh(comparison_hist["Model"],comparison_hist["MAE"]);
+plt.gca().invert_yaxis(); 
+plt.title("Comparison of Predictive Model Performance");
+plt.xlabel("Mean absolute error"); 
+plt.tight_layout()
+plt.show()
+```
+
+## Robustness checks
+
+### Geographic assignment sensitivity
+
+| Sample | ZIP months | Complaint OR | 95% CI | p-value |
+|:--|--:|--:|:--|--:|
+| Full outcome-observed panel | 3,913 | 1.1154 | 1.0083–1.2339 | 0.0339 |
+| Excluding 10463, 11370, 11385 | 3,846 | 1.1549 | 1.0303–1.2947 | 0.0134 |
+
+**Table 10. Geographic sensitivity of the adjusted complaint association.** Exclusion removes 67 ZIP month observations. The relative change in the odds ratio was 3.54%, not a 3.54 percentage-point change in failure probability.
+
+### Inspection-count sensitivity
+
+This earlier sensitivity analysis evaluated the same complaints-plus-borough-plus-seasonality model on subsets of its **2,054** test ZIP months. It is not a refitting exercise.
+
+| Minimum inspections in test ZIP month | Test ZIP months | MAE | RMSE |
+|--:|--:|--:|--:|
+| 1 | 2,054 | 0.1819 | 0.2251 |
+| 5 | 1,692 | 0.1647 | 0.2051 |
+| 10 | 1,404 | 0.1594 | 0.2008 |
+| 30 | 714 | 0.1388 | 0.1786 |
+
+**Table 11. Test-subset sensitivity to inspection counts.** Errors decline as the minimum inspection threshold rises, but the subsets differ in composition. The result does not prove that increasing inspections would causally improve the model.
+
+Excluding the three ZIP codes with conflicting borough assignments (10463, 11370, and 11385) increased the complaint odds ratio from **1.1154 to 1.1549**, suggesting that these ZIP codes do not alone explain the observed positive association. The inspection-count sensitivity analysis also showed lower prediction errors among ZIP-months with larger inspection samples. However, differences in sample composition limit direct comparisons across inspection thresholds.
+
+# Discussion
+
+## Interpretation of Key Findings
+
+The findings suggest that NYC 311 rodent complaints and historical inspection outcomes provide useful information about subsequent rat related inspection failures. Geographic and temporal differences were observed across New York City, with inspection failure rates varying by borough and ZIP code. Monthly complaint volumes also exhibited seasonal patterns and a notable decline toward the end of 2025.
+
+The statistical analysis identified a positive association between complaint volume and next-month inspection failure odds after adjusting for borough and calendar month (OR = 1.1154, p = 0.0339). However, this relationship should be interpreted as an association rather than evidence that complaints directly influence inspection outcomes.
+
+## Predictive Performance and Historical Information
+
+Historical inspection activity contributed substantially to predictive accuracy. Including previous inspection failure rates and inspection counts reduced binomial regression MAE from 0.1738 to 0.1441, indicating that prior inspection outcomes provide valuable information for forecasting subsequent failure rates.
+
+Among the evaluated models, Random Forest achieved the lowest prediction error (MAE = 0.1432, RMSE = 0.1885), although its performance was comparable to binomial regression and Gradient Boosting. This suggests that more complex machine learning approaches may offer only modest improvements over traditional statistical models when historical inspection information is available.
+
+## Implications for Rodent Monitoring
+
+These findings highlight the potential value of integrating community-reported complaints with administrative inspection records to support rodent monitoring in New York City. Historical inspection outcomes may help identify areas with persistent rat related activity, while 311 complaints provide an additional source of information about reported neighborhood conditions.
+
+Nevertheless, predictions reflect outcomes among inspected properties rather than overall rodent prevalence. The results therefore support using predictive models as supplementary monitoring tools rather than substitutes for direct inspections.
+
+# Limitations
+
+311 reporting varies with residents' reporting behavior and inspections are not randomly assigned. ZIP month failure rates exclude uninspected areas, vary in precision with inspection counts, and may include repeated property inspections. Historical models additionally require available prior inspections, reducing the evaluation sample. January–March outcome months were absent from historical training, so their test predictions use April's reference effect. Borough assignments can be ambiguous, and unmeasured housing, sanitation, weather and neighborhood conditions may influence the results. The data-quality check found a late-2025 complaint decline but did not establish its cause or confirm completeness against the source.
+
+# Conclusion
+
+Historical inspection information substantially improved one month ahead prediction of rat related inspection failure rates. 311 complaints provided additional, modest information and Random Forest achieved the lowest observed error by a narrow margin. The findings support using both administrative sources together while acknowledging selection bias and incomplete coverage.
+
+# References
+
+\noindent\hangindent=0.5in\hangafter=1
+Boxer, K. S., Hong, B., Kontokosta, C. E., \& Neill, D. B. (2025). Estimating reporting bias in 311 complaint data. \textit{The Annals of Applied Statistics, 19}(2), 1691–1713. \href{https://doi.org/10.1214/24-AOAS2003}{https://doi.org/10.1214/24-AOAS2003}
+\par
+
+\noindent\hangindent=0.5in\hangafter=1
+Combs, M., Puckett, E. E., Richardson, J., Mims, D., \& Munshi-South, J. (2018). Spatial population genomics of the brown rat (\textit{Rattus norvegicus}) in New York City. \textit{Molecular Ecology, 27}(1), 83–98. \href{https://doi.org/10.1111/mec.14437}{https://doi.org/10.1111/mec.14437}
+\par
+
+\noindent\hangindent=0.5in\hangafter=1
+Kontokosta, C., Hong, B., \& Korsberg, K. (2017). \textit{Equity in 311 reporting: Understanding socio-spatial differentials in the propensity to complain} [Preprint]. arXiv. \href{https://arxiv.org/abs/1710.02452}{https://arxiv.org/abs/1710.02452}
+\par
+
+\noindent\hangindent=0.5in\hangafter=1
+Liu, Z., Bhandaram, U., \& Garg, N. (2024). Quantifying spatial under-reporting disparities in resident crowdsourcing. \textit{Nature Computational Science, 4}, 57–65. \href{https://doi.org/10.1038/s43588-023-00572-6}{https://doi.org/10.1038/s43588-023-00572-6}
+\par
+
+\noindent\hangindent=0.5in\hangafter=1
+New York City Department of Health and Mental Hygiene. (n.d.). \textit{Inspection data are the key to controlling NYC's rats}. NYC Environment \& Health Data Portal. \href{https://a816-dohbesp.nyc.gov/IndicatorPublic/data-stories/rat-inspections/}{https://a816-dohbesp.nyc.gov/IndicatorPublic/data-stories/rat-inspections/}
+\par
+
+\noindent\hangindent=0.5in\hangafter=1
+New York City Open Data. (n.d.-a). \textit{311 service requests from 2020 to present} [Data set]. \href{https://data.cityofnewyork.us/resource/erm2-nwe9}{https://data.cityofnewyork.us/resource/erm2-nwe9}
+\par
+
+\noindent\hangindent=0.5in\hangafter=1
+New York City Open Data. (n.d.-b). \textit{Rodent inspection} [Data set]. \href{https://data.cityofnewyork.us/resource/p937-wjvj}{https://data.cityofnewyork.us/resource/p937-wjvj}
+\par
