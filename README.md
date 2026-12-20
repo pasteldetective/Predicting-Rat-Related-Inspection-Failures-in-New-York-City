@@ -1,9 +1,5 @@
 NYC Rat Inspection Failure Prediction - README
 
-Jackie Yee
-
-DATA 698
-
 OVERVIEW
 This project uses NYC 311 rodent complaints and NYC DOHMH rodent inspection records to predict next-month rat-related inspection failure rates by ZIP code and month. The analysis is written in Quarto and renders to PDF.
 
